@@ -42,12 +42,9 @@ Start menu search is built around apps and the web. Chronos is built around **yo
 
 ## Features
 
-<table>
-<tr>
-<td width="50%" valign="top">
-
 ### Arrange windows by typing
-Say what you want, see a miniature of your screen with each window's final size, and press <kbd>Enter</kbd>.
+
+Say what you want. Chronos shows a miniature of your screen with each window's final size, and <kbd>Enter</kbd> makes it happen. Apps that aren't running are started; apps that are running are moved.
 
 ```text
 open settings on right and notepad on left
@@ -58,37 +55,24 @@ move this to the other monitor
 tile all windows
 ```
 
-</td>
-<td width="50%"><img src="docs/images/screenshots/commands.png" width="420" alt="A command with a preview of the screen layout"></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/screenshots/search-inside.png" width="420" alt="Searching for a word inside documents, with a preview"></td>
-<td width="50%" valign="top">
+<p align="center"><img src="docs/images/screenshots/commands.png" width="720" alt="A command with a preview of the screen layout"></p>
 
 ### Search inside your files
-Type a few words you remember and get the documents that **contain** them, with the passage highlighted and a preview alongside.
 
-Reads `.docx` `.pptx` `.xlsx` `.pdf` `.odt` `.rtf` `.txt` `.md` `.csv`, the older Office formats and source code. Use `"quotes"` for an exact phrase.
+Type a few words you remember and get the documents that **contain** them, with the passage highlighted and a preview alongside. Chronos reads `.docx` `.pptx` `.xlsx` `.pdf` `.odt` `.rtf` `.txt` `.md` `.csv`, the older Office formats and source code. Use `"quotes"` for an exact phrase.
 
-</td>
+<p align="center"><img src="docs/images/screenshots/search-inside.png" width="720" alt="Searching for a word inside documents, with a preview"></p>
+
+### Everything else, one key away
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/images/screenshots/actions.png" alt="The actions menu for a file"><br><sub><b>Ctrl + K</b> on any result: open it on half the screen, copy it or its path, open a terminal there, pin it or give it a shortcut.</sub></td>
+<td width="50%" align="center"><img src="docs/images/screenshots/settings.png" alt="The Settings tab"><br><sub><b>Settings tab</b>: record a launch shortcut, pick an accent colour, keep the window open, start with Windows.</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-
-### Every action, one key away
-Press <kbd>Ctrl</kbd> <kbd>K</kbd> on any result to open it on one half of the screen, copy it or its path, open a terminal there, pin it, give it a keyboard shortcut, or move it to the Recycle Bin.
-
-</td>
-<td width="50%"><img src="docs/images/screenshots/actions.png" width="420" alt="The actions menu for a file"></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/screenshots/settings.png" width="420" alt="The Settings tab"></td>
-<td width="50%" valign="top">
-
-### Settings without a settings file
-Record a new launch shortcut, pick an accent colour, keep the window open while you work, and turn on start-up with Windows, all from the **Settings** tab. Drag the window anywhere; it remembers.
-
-</td>
+<td width="50%" align="center"><img src="docs/images/screenshots/home.png" alt="The home screen with pinned and recent items"><br><sub><b>Home</b>: pinned favourites, recent files and apps, and ideas to try.</sub></td>
+<td width="50%" align="center"><img src="docs/images/screenshots/answers.png" alt="Instant colour conversion"><br><sub><b>Instant answers</b>: maths, units, colours, number bases and dates. Enter copies.</sub></td>
 </tr>
 </table>
 
