@@ -24,6 +24,8 @@ pub struct Options {
     /// draw the text caret (frames of an animation alternate it)
     pub caret: bool,
     pub scale: f32,
+    /// draw the panel shown beside Windows search instead of the launcher
+    pub side: bool,
 }
 
 pub fn scope_from(name: &str) -> Scope {
@@ -75,6 +77,23 @@ pub fn render(o: &Options) -> Result<(), String> {
         });
     }
     let fonts = Fonts::new().map_err(|e| e.to_string())?;
+    if o.side {
+        let mut side = View::new();
+        side.accent = view.accent;
+        side.input = o.query.clone();
+        side.set_results(0, super::window::side_items(view.items.clone()), true);
+        side.selected = o.selected;
+        let (w, h) = paint::SIDE_CANVAS;
+        let mut surface = Surface::new(w, h, o.scale).map_err(|e| e.to_string())?;
+        let mut icons = Icons::immediate();
+        let mut hits = Vec::new();
+        for _ in 0..2 {
+            if !surface.draw(&fonts, |c| paint::side_panel(c, &side, &mut icons, &mut hits)) {
+                return Err("drawing failed".into());
+            }
+        }
+        return write_png(&o.out, &surface);
+    }
     let mut surface = Surface::new(CANVAS_W, CANVAS_H, o.scale).map_err(|e| e.to_string())?;
     let mut icons = Icons::immediate();
     for _ in 0..2 {

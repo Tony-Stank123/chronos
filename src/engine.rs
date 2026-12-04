@@ -25,15 +25,39 @@ use crate::{platform::wm, search, util};
 
 /// Messages from background threads to whoever owns the user interface.
 pub enum Msg {
-    Results { generation: u64, items: Vec<search::Item>, done: bool },
-    Notify { title: String, body: String },
-    Copy { text: String, note: String },
-    Icon { key: String, pixels: Option<crate::ui::icons::Pixels> },
+    Results {
+        generation: u64,
+        items: Vec<search::Item>,
+        done: bool,
+    },
+    Notify {
+        title: String,
+        body: String,
+    },
+    Copy {
+        text: String,
+        note: String,
+    },
+    Icon {
+        key: String,
+        pixels: Option<crate::ui::icons::Pixels>,
+    },
     IndexChanged,
     RunCommand(String),
     Reindex,
     Reload,
     ClearClipboard,
+    /// what is typed in Windows search, and where its window is (left, top, right, bottom)
+    SearchText {
+        session: u64,
+        text: String,
+        frame: (i32, i32, i32, i32),
+    },
+    SearchClosed {
+        session: u64,
+    },
+    /// Windows search has been closed for Chronos to carry on, with the last text read from it
+    SearchDismissed(Option<String>),
     Quit,
 }
 

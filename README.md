@@ -18,6 +18,7 @@ and arrange your apps by typing what you want, like *“open settings on the rig
 
 [**Download**](https://github.com/Tony-Stank123/chronos/releases/latest/download/chronos.exe) ·
 [Features](#features) ·
+[Windows search](#works-inside-windows-search) ·
 [Get started](#get-started) ·
 [Commands](docs/commands.md) ·
 [FAQ](#faq) ·
@@ -38,7 +39,7 @@ Start menu search is built around apps and the web. Chronos is built around **yo
 |  |  |  |
 |---|---|---|
 | **Finds every file** <br> 1.8 million files searched as you type, with typos forgiven. | **Reads inside documents** <br> Word, PowerPoint, Excel, PDF, text and code, with the matching passage. | **Arranges your apps from a sentence** <br> Halves, thirds, quarters, grids and other monitors, with a preview first. |
-| **Answers on the spot** <br> Maths, units, colours, number bases, dates, battery and disk space. | **Yours to shape** <br> Your own commands, snippets, pins and system-wide shortcuts. | **Tiny and private** <br> A 1.5 MB native program, about 1 MB of RAM while waiting, offline. |
+| **Answers on the spot** <br> Maths, units, colours, number bases, dates, battery and disk space. | **Inside Windows search** <br> Press <kbd>Win</kbd> and type as usual; Chronos results appear alongside. | **Tiny and private** <br> A 1.5 MB native program, about 1 MB of RAM while waiting, offline. |
 
 ## Features
 
@@ -63,12 +64,35 @@ Type a few words you remember and get the documents that **contain** them, with 
 
 <p align="center"><img src="docs/images/screenshots/search-inside.png" width="720" alt="Searching for a word inside documents, with a preview"></p>
 
+### Works inside Windows search
+
+Keep using the Start menu the way you always have. Press <kbd>Win</kbd> or <kbd>Win</kbd> <kbd>S</kbd> and start typing: Windows search stays exactly as it is, and a slim Chronos panel appears beside it with your files, document contents, apps, answers and commands for the same words.
+
+<p align="center"><img src="docs/images/screenshots/windows-search.png" width="430" alt="The Chronos panel that appears beside Windows search, listing Notepad, a document and a custom command"></p>
+
+| Key, while typing in Windows search | Action |
+|---|---|
+| <kbd>Ctrl</kbd> <kbd>↓</kbd> <kbd>Ctrl</kbd> <kbd>↑</kbd> | choose a Chronos result |
+| <kbd>Ctrl</kbd> <kbd>Enter</kbd> | open it (Windows search closes) |
+| click | open that result |
+| <kbd>Enter</kbd> | Windows' own top result, as usual |
+
+Prefer Chronos for everything? Switch **Settings › Windows search** to **Replace**: the moment you type in the Start menu, Windows search closes and Chronos opens with what you typed, letters included. **Off** leaves Windows search alone.
+
+<details>
+<summary><b>How it works, and what it doesn't do</b></summary>
+
+Windows has no public way for apps to add results to Start menu search (Microsoft's search provider API is limited to web results in the European Economic Area). So Chronos sits *beside* it: it notices when the search window comes to the front, reads the search box through UI Automation, the accessibility interface screen readers use, and shows its own panel. It does not patch, inject into or modify Windows. Reading stops as soon as search closes, and a keyboard hook (for <kbd>Ctrl</kbd> + arrows and <kbd>Ctrl</kbd> <kbd>Enter</kbd>) is active only while the panel is on screen. Nothing typed is stored or sent anywhere.
+
+Because it relies on how Windows 11 search is built today, a future Windows update could change it. If the panel stops appearing, please [open an issue](https://github.com/Tony-Stank123/chronos/issues/new/choose).
+</details>
+
 ### Everything else, one key away
 
 <table>
 <tr>
 <td width="50%" align="center"><img src="docs/images/screenshots/actions.png" alt="The actions menu for a file"><br><sub><b>Ctrl + K</b> on any result: open it on half the screen, copy it or its path, open a terminal there, pin it or give it a shortcut.</sub></td>
-<td width="50%" align="center"><img src="docs/images/screenshots/settings.png" alt="The Settings tab"><br><sub><b>Settings tab</b>: record a launch shortcut, pick an accent colour, keep the window open, start with Windows.</sub></td>
+<td width="50%" align="center"><img src="docs/images/screenshots/settings.png" alt="The Settings tab"><br><sub><b>Settings tab</b>: record a launch shortcut, choose how Chronos works with Windows search, pick an accent colour, start with Windows.</sub></td>
 </tr>
 <tr>
 <td width="50%" align="center"><img src="docs/images/screenshots/home.png" alt="The home screen with pinned and recent items"><br><sub><b>Home</b>: pinned favourites, recent files and apps, and ideas to try.</sub></td>
@@ -91,7 +115,7 @@ See the [full command list](docs/commands.md).
 
 1. **[Download `chronos.exe`](https://github.com/Tony-Stank123/chronos/releases/latest/download/chronos.exe)** from the latest release.
 2. Run it. The top row says **Install Chronos on this PC**; press <kbd>Enter</kbd>.
-3. Press <kbd>Alt</kbd> <kbd>Space</kbd> from anywhere.
+3. Press <kbd>Alt</kbd> <kbd>Space</kbd> from anywhere, or just type in the Start menu.
 
 Installing is per-user and needs no administrator rights. To remove it, use **Settings › Apps › Installed apps**.
 
@@ -152,6 +176,12 @@ How: indexes are memory-mapped instead of loaded, drawing uses Direct2D without 
 <summary><b>Alt + Space doesn't open it.</b></summary>
 
 Another app owns that shortcut, so Chronos picked the next free one: hover the tray icon to see which. Choose your own in **Settings › Shortcut to open Chronos**.
+</details>
+
+<details>
+<summary><b>The Chronos panel doesn't appear next to Windows search.</b></summary>
+
+Check that **Settings › Windows search** is set to **Show alongside** and that Chronos is running (its icon is in the tray). The panel appears once you type at least one letter. It needs Windows 11's search; on Windows 10, use <kbd>Alt</kbd> <kbd>Space</kbd>. Programs running as administrator can block it while they are in front.
 </details>
 
 <details>

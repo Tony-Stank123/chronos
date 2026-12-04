@@ -648,3 +648,67 @@ fn toast(c: &mut Canvas, v: &View) {
     c.glyph("E946", Font::GlyphSmall, R::new(r.x + 12.0, r.y + 9.0, 14.0, 14.0), v.accent.a(a));
     c.text(text, Font::Body, R::new(r.x + 34.0, r.y + 7.5, w - 42.0, 18.0), TEXT.a(a));
 }
+
+/// Width of the panel shown beside Windows search, without its shadow margin.
+pub const SIDE_W: f32 = 380.0;
+/// Room around the side panel for its shadow.
+pub const SIDE_M: f32 = 24.0;
+pub const SIDE_ROWS: usize = 6;
+const SIDE_HEAD: f32 = 40.0;
+const SIDE_FOOT: f32 = 34.0;
+pub const SIDE_CANVAS: (f32, f32) = (SIDE_W + 2.0 * SIDE_M, 2.0 * SIDE_M + SIDE_HEAD + SIDE_ROWS as f32 * 60.0 + 8.0 + SIDE_FOOT);
+
+fn side_row_h(item: &Item) -> f32 {
+    if item.kind == ItemKind::Answer { 60.0 } else { 48.0 }
+}
+
+/// The panel beside Windows search: a short list of Chronos results for what is typed there.
+/// Fills `hits` with each row's index and rectangle, for the mouse.
+pub fn side_panel(c: &mut Canvas, v: &View, icons: &mut Icons, hits: &mut Vec<(usize, R)>) {
+    c.clear();
+    hits.clear();
+    let count = v.items.len().min(SIDE_ROWS);
+    let list_h = if count == 0 { 56.0 } else { v.items[..count].iter().map(side_row_h).sum::<f32>() + 8.0 };
+    let p = R::new(SIDE_M, SIDE_M, SIDE_W, SIDE_HEAD + list_h + SIDE_FOOT);
+    shadow(c, p, R_PANEL, 20.0, 5.0, 0.17);
+    c.round(p, R_PANEL, SURFACE);
+    c.outline(p.inset(0.5), R_PANEL - 0.5, WHITE.a(EDGE), 1.0);
+
+    c.glyph("E721", Font::GlyphSmall, R::new(p.x + 14.0, p.y + 12.0, 16.0, 16.0), v.accent);
+    c.text("Chronos", Font::Label, R::new(p.x + 38.0, p.y + 11.0, 120.0, 18.0), TEXT_2);
+    let state = if v.searching && count == 0 { "Searching" } else { "Files, apps and answers" };
+    c.text_right(state, Font::Small, p.x + p.w - 14.0, p.y + 12.0, TEXT_3);
+    hline(c, p.x + 1.0, p.y + SIDE_HEAD, SIDE_W - 2.0);
+
+    let mut y = p.y + SIDE_HEAD + 4.0;
+    if count == 0 {
+        let note = if v.searching { "Looking through your files" } else { "Nothing on this PC matches" };
+        c.text_center(note, Font::Body, R::new(p.x, y + 16.0, SIDE_W, 20.0), TEXT_3);
+    }
+    for i in 0..count {
+        let item = &v.items[i];
+        let r = R::new(p.x + 6.0, y, SIDE_W - 12.0, side_row_h(item));
+        if i == v.selected {
+            c.round(r, R_ROW, WHITE.a(SELECTED));
+        } else if v.hover == Some(i) {
+            c.round(r, R_ROW, WHITE.a(HOVER));
+        }
+        row(c, v, icons, item, i, r);
+        hits.push((i, r));
+        y += r.h;
+    }
+
+    let fy = p.y + p.h - SIDE_FOOT;
+    hline(c, p.x + 1.0, fy, SIDE_W - 2.0);
+    let x = p.x + p.w - 12.0;
+    let w = keys(c, x, fy + 7.0, "Ctrl+Enter");
+    c.text_right("open", Font::Small, x - w - 6.0, fy + 9.0, TEXT_3);
+    // the same keys, laid out from the left
+    let mut at = p.x + 14.0;
+    for label in ["Ctrl", "↑", "↓"] {
+        let kw = (c.fonts.width(label, Font::Small) + 14.0).max(20.0);
+        keycap(c, at + kw, fy + 7.0, label);
+        at += kw + 3.0;
+    }
+    c.text("choose", Font::Small, R::new(at + 3.0, fy + 9.0, 80.0, 16.0), TEXT_3);
+}

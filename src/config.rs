@@ -14,6 +14,8 @@ pub struct Config {
     pub accent: String,
     /// leave the launcher open when another window is clicked
     pub keep_open: bool,
+    /// companion, replace or off: how Chronos works with Windows search
+    pub windows_search: String,
     pub reindex_hours: u64,
     pub roots: Vec<PathBuf>,
     pub exclude: Vec<String>,
@@ -36,6 +38,7 @@ impl Default for Config {
             animations: true,
             accent: "blue".into(),
             keep_open: false,
+            windows_search: "companion".into(),
             reindex_hours: 6,
             roots: Vec::new(),
             exclude: Vec::new(),
@@ -62,6 +65,8 @@ content_search = true
 clipboard_history = true
 animations = true
 keep_open = false
+# companion (results beside Windows search), replace (Chronos opens instead) or off
+windows_search = companion
 reindex_hours = 6
 
 [roots]
@@ -134,6 +139,7 @@ pub fn parse(text: &str) -> Config {
                 "clipboard_history" => c.clipboard_history = on,
                 "animations" => c.animations = on,
                 "keep_open" => c.keep_open = on,
+                "windows_search" => c.windows_search = v.to_ascii_lowercase(),
                 "reindex_hours" => c.reindex_hours = v.parse().unwrap_or(6).max(1),
                 _ => {}
             },
