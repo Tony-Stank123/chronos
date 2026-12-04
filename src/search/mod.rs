@@ -65,6 +65,7 @@ pub enum Pref {
     Startup,
     KeepOpen,
     Accent,
+    WindowsSearch,
     Animations,
     ContentSearch,
     ClipboardHistory,
@@ -574,6 +575,15 @@ fn clip_items(engine: &Engine, filter: &str, limit: usize) -> Vec<Item> {
         .collect()
 }
 
+fn windows_search_help(mode: &str) -> &'static str {
+    use crate::platform::winsearch::Mode;
+    match Mode::parse(mode) {
+        Mode::Companion => "Chronos results beside the Start menu search. Ctrl + Enter opens the first",
+        Mode::Replace => "Typing in Start menu search opens Chronos instead",
+        Mode::Off => "Start menu search is left alone. Press Enter to change",
+    }
+}
+
 fn pref_item(section: &'static str, title: &str, sub: &str, glyph: &str, pref: Pref) -> Item {
     Item::new(section, ItemKind::Setting, title, Action::Pref(pref)).sub(sub).icon(format!("glyph:{glyph}")).key(format!("p:{title}"))
 }
@@ -601,6 +611,8 @@ pub fn settings_tab(engine: &Engine) -> Vec<Item> {
         pref_item("General", "Start with Windows", "Waits quietly in the tray", "E7E8", Pref::Startup).toggle(actions::startup_enabled()),
         pref_item("General", "Keep the window open", "Stays on screen when you click elsewhere", "E718", Pref::KeepOpen)
             .toggle(cfg.keep_open),
+        pref_item("General", "Windows search", windows_search_help(&cfg.windows_search), "E721", Pref::WindowsSearch)
+            .tag(crate::platform::winsearch::Mode::parse(&cfg.windows_search).label()),
         pref_item("Appearance", "Accent colour", "Press Enter for the next one", "E790", Pref::Accent)
             .tag(ui::theme::accent_label(&cfg.accent)),
         pref_item("Appearance", "Animations", "Off also follows the Windows animation setting", "E916", Pref::Animations)
@@ -612,7 +624,9 @@ pub fn settings_tab(engine: &Engine) -> Vec<Item> {
             .toggle(cfg.clipboard_history),
         pref_item("Search and privacy", "Rebuild the search index", &engine.status_text(), "E72C", Pref::Reindex),
     ];
-    out[3].icon = format!("swatch:{}", hex(ui::theme::accent(&cfg.accent)));
+    if let Some(accent) = out.iter_mut().find(|i| matches!(i.action, Action::Pref(Pref::Accent))) {
+        accent.icon = format!("swatch:{}", hex(ui::theme::accent(&cfg.accent)));
+    }
     for (combo, target) in &cfg.hotkeys {
         let (name, icon) = target_name(engine, target);
         out.push(

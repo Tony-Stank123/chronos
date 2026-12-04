@@ -19,6 +19,11 @@ clipboard_history = true
 animations = true
 # stay on screen when you click another window
 keep_open = false
+# how Chronos works with Windows 11 search:
+#   companion  results in a panel beside it (Ctrl+Up/Down to choose, Ctrl+Enter to open)
+#   replace    typing in Start menu search opens Chronos instead
+#   off        leave Windows search alone
+windows_search = companion
 # how often to re-scan the drives, in hours
 reindex_hours = 6
 
@@ -80,7 +85,7 @@ chronos --index                  rebuild the index now (quit the launcher first)
 chronos --windows                list monitors and open windows
 chronos --install [--quiet] [--no-start]
 chronos --uninstall [--quiet] [--data]
-chronos --render out.png [query] [--scope tab] [--menu] [--demo]
+chronos --render out.png [query] [--scope tab] [--menu] [--demo] [--side]
 ```
 
 ## Environment variables

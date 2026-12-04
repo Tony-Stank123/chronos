@@ -175,7 +175,7 @@ pub fn uninstall(args: &[String]) {
     println!("uninstalled");
 }
 
-/// `--render out.png [query] [--scope name] [--select n] [--menu] [--capture] [--scale k] [--demo] [--no-caret]`
+/// `--render out.png [query] [--scope name] [--select n] [--menu] [--capture] [--scale k] [--demo] [--no-caret] [--side]`
 /// `--demo` leaves out the windows you have open; use it for pictures you will share.
 pub fn render(args: &[String]) {
     let mut o = ui::render::Options {
@@ -187,6 +187,7 @@ pub fn render(args: &[String]) {
         capture: false,
         caret: true,
         scale: 1.25,
+        side: false,
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -196,6 +197,7 @@ pub fn render(args: &[String]) {
             "--scale" => o.scale = it.next().and_then(|s| s.parse().ok()).unwrap_or(1.25),
             "--menu" => o.menu = true,
             "--capture" => o.capture = true,
+            "--side" => o.side = true,
             "--no-caret" => o.caret = false,
             "--demo" => crate::platform::wm::HIDE_WINDOWS.store(true, std::sync::atomic::Ordering::Relaxed),
             _ if o.out.is_empty() => o.out = a.clone(),

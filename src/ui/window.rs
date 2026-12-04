@@ -26,6 +26,7 @@ use crate::commands::actions::{self, Run};
 use crate::commands::nlp::{self, Place, Plan, Screen, Step, Target, Verb, WindowStep};
 use crate::engine::{Bus, Engine, Msg};
 use crate::platform::apps::shell_open;
+use crate::platform::winsearch::{self, Mode};
 use crate::search::{self, Action, Item, ItemKind, Pref, Scope};
 use crate::{config, platform::hotkey, platform::install, platform::wm, store, util};
 
@@ -116,6 +117,31 @@ struct Win {
     custom: Vec<String>,
     capturing: Option<CaptureFor>,
     combo: Option<String>,
+    side: Side,
+    /// results for what is typed in Windows search
+    side_view: View,
+}
+
+/// What to do once Windows search has closed.
+enum After {
+    Open(Box<Item>),
+    Takeover(String),
+}
+
+/// The panel shown beside Windows search.
+struct Side {
+    hwnd: HWND,
+    surface: Option<Surface>,
+    mode: Mode,
+    /// the reader session being shown, 0 for none
+    session: u64,
+    search: HWND,
+    text: String,
+    frame: (i32, i32, i32, i32),
+    shown: bool,
+    pos: (i32, i32),
+    hits: Vec<(usize, super::gfx::R)>,
+    after: Option<After>,
 }
 
 thread_local! {
@@ -309,6 +335,7 @@ impl Win {
     }
 
     fn show(&mut self, tasks: &mut Vec<Task>) {
+        self.side_hide();
         if self.visible && self.closing_at.is_none() {
             self.focused = true;
             self.invalidate();
@@ -486,6 +513,7 @@ impl Win {
         *self.engine.config.write().unwrap() = cfg;
         self.apply_appearance();
         self.register_all();
+        self.sync_search_mode();
     }
 
     /// Reload and refresh the list, keeping `key` selected.
@@ -705,6 +733,7 @@ impl Win {
             }
             Pref::KeepOpen => self.toggle_keep_open(),
             Pref::Accent => config::set("general", "accent", Some(theme::next_accent(&cfg.accent))),
+            Pref::WindowsSearch => config::set("general", "windows_search", Some(winsearch::Mode::parse(&cfg.windows_search).next().id())),
             Pref::Animations => self.set_flag("animations", !cfg.animations),
             Pref::ContentSearch => self.set_flag("content_search", !cfg.content_search),
             Pref::ClipboardHistory => self.set_flag("clipboard_history", !cfg.clipboard_history),
@@ -1382,6 +1411,10 @@ impl Win {
         while let Ok(msg) = self.inbox.try_recv() {
             match msg {
                 Msg::Results { generation, items, done } => {
+                    if self.side.session != 0 && generation == self.side_view.generation {
+                        self.side_results(generation, items, done);
+                        continue;
+                    }
                     if !self.visible || generation != self.view.generation {
                         continue;
                     }
@@ -1410,9 +1443,14 @@ impl Win {
                         if let Some(s) = &mut self.surface {
                             s.forget_bitmap(&old);
                         }
+                        if let Some(s) = &mut self.side.surface {
+                            s.forget_bitmap(&old);
+                        }
                     }
                     if self.visible {
                         self.invalidate();
+                    } else if self.side.shown {
+                        self.side_frame();
                     } else {
                         util::trim_memory();
                     }
@@ -1456,6 +1494,14 @@ impl Win {
                     self.engine.clips.lock().unwrap().clear();
                     balloon(self.hwnd, "Clipboard history cleared", "");
                 }
+                Msg::SearchText { session, text, frame } => self.search_text(session, text, frame),
+                Msg::SearchClosed { session } => {
+                    if session == self.side.session {
+                        self.side.session = 0;
+                        self.side_hide();
+                    }
+                }
+                Msg::SearchDismissed(last) => self.after_search(last, tasks),
                 Msg::Quit => tasks.push(Task::Destroy),
             }
         }
@@ -1494,6 +1540,8 @@ impl Win {
                 self.edited();
             }
             WM_QUITAPP => tasks.push(Task::Destroy),
+            winsearch::WM_FOREGROUND => self.foreground(HWND(wparam.0 as *mut _), lparam.0 == 1),
+            winsearch::WM_PANEL_KEY => self.side_key(wparam.0 as u32, tasks),
             WM_TIMER => match wparam.0 {
                 T_FRAME => {
                     if self.closing_at.is_some_and(|at| self.view.time - at > 0.09 || !self.view.animate) {
@@ -1719,6 +1767,7 @@ fn perform(hwnd: HWND, task: Task) {
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if msg == WM_DESTROY {
+        winsearch::panel_keys(false);
         unsafe {
             let _ = Shell_NotifyIconW(NIM_DELETE, &tray(hwnd));
             PostQuitMessage(0);
@@ -1840,6 +1889,32 @@ pub fn run(background_start: bool) {
             return;
         };
 
+        let side_class = util::wide(if util::is_sandbox() { "ChronosSidePanelSandbox" } else { "ChronosSidePanel" });
+        let side_wc = WNDCLASSEXW {
+            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            lpfnWndProc: Some(side_proc),
+            hInstance: instance,
+            lpszClassName: util::pcw(&side_class),
+            hCursor: LoadCursorW(None, IDC_HAND).unwrap_or_default(),
+            ..Default::default()
+        };
+        RegisterClassExW(&side_wc);
+        let side_hwnd = CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+            util::pcw(&side_class),
+            w!("Chronos results"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            Some(instance),
+            None,
+        )
+        .unwrap_or_default();
+
         let (tx, inbox) = mpsc::channel::<Msg>();
         let target = hwnd.0 as isize;
         let bus: Bus = Arc::new(move |m| {
@@ -1907,10 +1982,25 @@ pub fn run(background_start: bool) {
             custom: Vec::new(),
             capturing: None,
             combo: None,
+            side: Side {
+                hwnd: side_hwnd,
+                surface: None,
+                mode: Mode::Off,
+                session: 0,
+                search: HWND::default(),
+                text: String::new(),
+                frame: (0, 0, 0, 0),
+                shown: false,
+                pos: (0, 0),
+                hits: Vec::new(),
+                after: None,
+            },
+            side_view: View::new(),
         };
         state.apply_appearance();
         add_tray(hwnd, "starting");
         state.register_all();
+        state.sync_search_mode();
         let hotkey_label = state.view.hotkey.clone();
         let registered = hotkey_label != "tray icon";
         util::log(&format!("hotkey: {hotkey_label}"));
@@ -1938,5 +2028,333 @@ pub fn run(background_start: bool) {
             DispatchMessageW(&msg);
         }
         STATE.with(|s| *s.borrow_mut() = None);
+    }
+}
+
+/// Whether Chronos can carry out a result from the side panel without opening its own window.
+fn opens_directly(item: &Item) -> bool {
+    match &item.action {
+        Action::Run(plan) => !plan.needs_confirm(),
+        Action::OpenApp(_) | Action::OpenPath { .. } | Action::Url(_) | Action::Copy(_) | Action::Paste(_) => true,
+        Action::SwitchWindow(_) => true,
+        _ => false,
+    }
+}
+
+/// The results worth showing beside Windows search: things to open, not tips or settings,
+/// and a file found by both name and contents only once.
+pub(super) fn side_items(items: Vec<Item>) -> Vec<Item> {
+    let mut paths = std::collections::HashSet::new();
+    items
+        .into_iter()
+        .filter(|i| !matches!(i.action, Action::Fill(_) | Action::Go(_) | Action::Pref(_) | Action::Nothing))
+        .filter(|i| match &i.action {
+            Action::OpenPath { path, .. } => paths.insert(path.to_ascii_lowercase()),
+            _ => true,
+        })
+        .take(paint::SIDE_ROWS)
+        .collect()
+}
+
+impl Win {
+    /// Starts or stops following Windows search to match the settings.
+    fn sync_search_mode(&mut self) {
+        let mode = Mode::parse(&self.engine.config.read().unwrap().windows_search);
+        if mode == self.side.mode {
+            return;
+        }
+        self.side.mode = mode;
+        winsearch::watch(self.hwnd, mode != Mode::Off);
+        if mode != Mode::Companion {
+            self.side_hide();
+        }
+    }
+
+    /// Another window came to the front.
+    fn foreground(&mut self, hwnd: HWND, search: bool) {
+        if self.side.mode == Mode::Off {
+            return;
+        }
+        if search {
+            if self.side.session == 0 || self.side.search != hwnd {
+                self.side.search = hwnd;
+                self.side.text.clear();
+                self.side.after = None;
+                winsearch::follow(hwnd, self.bus.clone());
+                self.side.session = winsearch::current_session();
+            }
+        } else if hwnd != self.hwnd && hwnd != self.side.hwnd && !self.visible && !winsearch::is_start_or_search(hwnd) {
+            // the app to paste into if a result is used from Windows search
+            self.engine.previous.store(hwnd.0 as u64, Ordering::SeqCst);
+        }
+    }
+
+    fn search_text(&mut self, session: u64, text: String, frame: (i32, i32, i32, i32)) {
+        if session != self.side.session || self.side.after.is_some() {
+            return;
+        }
+        let typed = text.trim().to_string();
+        match self.side.mode {
+            Mode::Off => {}
+            Mode::Replace => {
+                if !typed.is_empty() {
+                    self.close_search(After::Takeover(text));
+                }
+            }
+            Mode::Companion => {
+                self.side.frame = frame;
+                if typed.is_empty() {
+                    self.side.text.clear();
+                    self.side_hide();
+                    return;
+                }
+                if typed != self.side.text {
+                    self.side.text = typed;
+                    let generation = self.engine.generation.fetch_add(1, Ordering::SeqCst) + 1;
+                    self.side_view.generation = generation;
+                    self.side_view.searching = true;
+                    self.side_view.input = self.side.text.clone();
+                    let _ = self.searches.send((self.side.text.clone(), Scope::All, generation));
+                }
+                self.side_show();
+            }
+        }
+    }
+
+    fn side_results(&mut self, generation: u64, items: Vec<Item>, done: bool) {
+        let keep = self.side_view.selected_item().map(|i| i.key.clone());
+        let items = side_items(items);
+        self.side_view.set_results(generation, items, done);
+        self.side_view.searching = !done;
+        // keep the same result chosen while more arrive
+        self.side_view.selected = keep.and_then(|k| self.side_view.items.iter().position(|i| i.key == k)).unwrap_or(0);
+        if self.side.shown {
+            self.side_frame();
+        }
+    }
+
+    /// Puts the panel beside the search window, on whichever side has room.
+    fn side_place(&mut self) -> bool {
+        let (l, t, r, b) = self.side.frame;
+        let monitors = wm::monitors();
+        let (cx, cy) = ((l + r) / 2, (t + b) / 2);
+        let inside = |m: &&wm::Monitor| cx >= m.work.left && cx < m.work.right && cy >= m.work.top && cy < m.work.bottom;
+        let Some(m) = monitors.iter().find(inside).or(monitors.first()) else { return false };
+        let mut dpi = (96u32, 96u32);
+        unsafe {
+            let handle = MonitorFromPoint(POINT { x: cx, y: cy }, Default::default());
+            let _ = GetDpiForMonitor(handle, MDT_EFFECTIVE_DPI, &mut dpi.0, &mut dpi.1);
+        }
+        let scale = dpi.0 as f32 / 96.0;
+        if self.side.surface.as_ref().is_none_or(|s| (s.scale - scale).abs() > 0.001) {
+            let (w, h) = paint::SIDE_CANVAS;
+            self.side.surface = Surface::new(w, h, scale).map_err(|e| util::log(&format!("side surface: {e}"))).ok();
+        }
+        let margin = (paint::SIDE_M * scale).round() as i32;
+        let gap = (8.0 * scale).round() as i32;
+        let panel = (paint::SIDE_W * scale).round() as i32;
+        let x = if l - gap - panel >= m.work.left {
+            l - gap - panel
+        } else if r + gap + panel <= m.work.right {
+            r + gap
+        } else {
+            m.work.left + gap
+        };
+        self.side.pos = (x - margin, t.max(m.work.top) - margin);
+        true
+    }
+
+    fn side_frame(&mut self) {
+        let (view, icons, fonts, hits) = (&self.side_view, &mut self.icons, &self.fonts, &mut self.side.hits);
+        if let Some(s) = &mut self.side.surface {
+            if !s.draw(fonts, |c| paint::side_panel(c, view, icons, hits)) {
+                self.side.surface = None;
+                return;
+            }
+            s.present(self.side.hwnd, self.side.pos.0, self.side.pos.1, 1.0);
+        }
+    }
+
+    fn side_show(&mut self) {
+        if self.visible || !self.side_place() {
+            return;
+        }
+        self.side_view.accent = self.view.accent;
+        self.side_frame();
+        if !self.side.shown {
+            self.side.shown = true;
+            winsearch::panel_keys(true);
+            unsafe {
+                let _ =
+                    SetWindowPos(self.side.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            }
+        }
+    }
+
+    fn side_hide(&mut self) {
+        if !self.side.shown {
+            return;
+        }
+        self.side.shown = false;
+        self.side.surface = None;
+        self.side.hits.clear();
+        self.side_view.hover = None;
+        winsearch::panel_keys(false);
+        unsafe {
+            let _ = ShowWindow(self.side.hwnd, SW_HIDE);
+        }
+        unsafe {
+            SetTimer(Some(self.hwnd), T_TRIM, 900, None);
+        }
+    }
+
+    /// Closes Windows search on a background thread, then carries on with `after`.
+    fn close_search(&mut self, after: After) {
+        if matches!(after, After::Takeover(_)) {
+            winsearch::hold_typing(true);
+        }
+        self.side.after = Some(after);
+        self.side_hide();
+        winsearch::forget();
+        self.side.session = 0;
+        let search = self.side.search.0 as isize;
+        let bus = self.bus.clone();
+        std::thread::spawn(move || {
+            let last = winsearch::dismiss(wm::handle(search));
+            bus(Msg::SearchDismissed(last));
+        });
+    }
+
+    fn after_search(&mut self, last: Option<String>, tasks: &mut Vec<Task>) {
+        match self.side.after.take() {
+            Some(After::Takeover(text)) => {
+                // letters typed while Windows search was closing are in the last reading
+                let text = last.filter(|l| l.trim().len() > text.trim().len()).unwrap_or(text);
+                self.show(tasks);
+                self.view.scope = Scope::All;
+                self.view.set_input(&text);
+                self.edited();
+                let main = self.hwnd.0 as isize;
+                std::thread::spawn(move || {
+                    // once the launcher has the focus, type what was caught on the way
+                    for _ in 0..20 {
+                        if unsafe { GetForegroundWindow() } == wm::handle(main) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(25));
+                    }
+                    let keys = winsearch::hold_typing(false);
+                    winsearch::replay(wm::handle(main), &keys);
+                });
+            }
+            Some(After::Open(item)) => {
+                // run it exactly as the launcher would, without showing the launcher
+                self.view.set_input(&self.side.text.clone());
+                self.view.items = vec![*item];
+                self.view.selected = 0;
+                self.view.armed = false;
+                self.activate(tasks);
+            }
+            None => {}
+        }
+    }
+
+    fn side_open(&mut self, index: usize) {
+        let Some(item) = self.side_view.items.get(index).cloned() else { return };
+        let after = if opens_directly(&item) { After::Open(Box::new(item)) } else { After::Takeover(self.side.text.clone()) };
+        self.close_search(after);
+    }
+
+    /// Ctrl+Up, Ctrl+Down or Ctrl+Enter pressed in Windows search.
+    fn side_key(&mut self, vk: u32, _tasks: &mut Vec<Task>) {
+        if vk == 0 {
+            winsearch::tidy_hook();
+            return;
+        }
+        if !self.side.shown {
+            return;
+        }
+        let count = self.side_view.items.len();
+        match vk {
+            0x26 if count > 0 => self.side_view.selected = (self.side_view.selected + count - 1) % count,
+            0x28 if count > 0 => self.side_view.selected = (self.side_view.selected + 1) % count,
+            0x0D => {
+                if count == 0 {
+                    // nothing to open: carry the search over to Chronos
+                    self.close_search(After::Takeover(self.side.text.clone()));
+                } else {
+                    self.side_open(self.side_view.selected);
+                }
+                return;
+            }
+            _ => return,
+        }
+        self.side_frame();
+    }
+
+    fn side_hit(&self, lparam: LPARAM) -> Option<usize> {
+        let scale = self.side.surface.as_ref()?.scale;
+        let x = (lparam.0 & 0xFFFF) as i16 as f32 / scale;
+        let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as f32 / scale;
+        self.side.hits.iter().find(|(_, r)| r.contains(x, y)).map(|(i, _)| *i)
+    }
+
+    fn side_event(&mut self, msg: u32, lparam: LPARAM) -> Option<LRESULT> {
+        match msg {
+            // act on press: Windows search may close as soon as it sees a click elsewhere
+            WM_LBUTTONDOWN => {
+                if let Some(i) = self.side_hit(lparam) {
+                    self.side_view.selected = i;
+                    self.side_open(i);
+                }
+            }
+            WM_MOUSEMOVE => {
+                let over = self.side_hit(lparam);
+                if over != self.side_view.hover {
+                    self.side_view.hover = over;
+                    self.side_frame();
+                    let mut track = TRACKMOUSEEVENT {
+                        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                        dwFlags: TME_LEAVE,
+                        hwndTrack: self.side.hwnd,
+                        dwHoverTime: 0,
+                    };
+                    unsafe {
+                        let _ = TrackMouseEvent(&mut track);
+                    }
+                }
+            }
+            WM_MOUSELEAVE_ => {
+                if self.side_view.hover.take().is_some() {
+                    self.side_frame();
+                }
+            }
+            _ => return None,
+        }
+        Some(LRESULT(0))
+    }
+}
+
+unsafe extern "system" fn side_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if msg == WM_MOUSEACTIVATE {
+        // clicking the panel must not take the focus away from Windows search
+        return LRESULT(MA_NOACTIVATE as isize);
+    }
+    let mut tasks = Vec::new();
+    let (handled, main) = STATE.with(|s| match s.try_borrow_mut() {
+        Ok(mut guard) => match guard.as_mut() {
+            Some(w) => (w.side_event(msg, lparam), Some(w.hwnd)),
+            None => (None, None),
+        },
+        Err(_) => (None, None),
+    });
+    if let Some(main) = main {
+        for t in tasks.drain(..) {
+            perform(main, t);
+        }
+    }
+    match handled {
+        Some(r) => r,
+        None => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
 }
