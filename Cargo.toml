@@ -14,7 +14,7 @@ publish = false
 [dependencies]
 memchr = "2.8.3"
 miniz_oxide = "0.9.1"
-windows-numerics = "0.3"
+windows-numerics = "0.101"
 
 [dependencies.windows]
 version = "0.62"
