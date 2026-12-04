@@ -1,0 +1,20 @@
+name: Feature request
+description: An idea that would make Chronos more useful
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task or the annoyance, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Chronos help?
+      description: What would you type, and what should happen?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do today?
