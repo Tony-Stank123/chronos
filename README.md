@@ -59,10 +59,10 @@ tile all windows
 ```
 
 </td>
-<td width="50%"><img src="docs/images/screenshots/commands.png" alt="A command with a preview of the screen layout"></td>
+<td width="50%"><img src="docs/images/screenshots/commands.png" width="420" alt="A command with a preview of the screen layout"></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/screenshots/search-inside.png" alt="Searching for a word inside documents, with a preview"></td>
+<td width="50%"><img src="docs/images/screenshots/search-inside.png" width="420" alt="Searching for a word inside documents, with a preview"></td>
 <td width="50%" valign="top">
 
 ### Search inside your files
@@ -79,10 +79,10 @@ Reads `.docx` `.pptx` `.xlsx` `.pdf` `.odt` `.rtf` `.txt` `.md` `.csv`, the olde
 Press <kbd>Ctrl</kbd> <kbd>K</kbd> on any result to open it on one half of the screen, copy it or its path, open a terminal there, pin it, give it a keyboard shortcut, or move it to the Recycle Bin.
 
 </td>
-<td width="50%"><img src="docs/images/screenshots/actions.png" alt="The actions menu for a file"></td>
+<td width="50%"><img src="docs/images/screenshots/actions.png" width="420" alt="The actions menu for a file"></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/screenshots/settings.png" alt="The Settings tab"></td>
+<td width="50%"><img src="docs/images/screenshots/settings.png" width="420" alt="The Settings tab"></td>
 <td width="50%" valign="top">
 
 ### Settings without a settings file
