@@ -1,0 +1,23 @@
+name: Command not understood
+description: A sentence did the wrong thing, or nothing
+labels: [commands]
+body:
+  - type: input
+    id: sentence
+    attributes:
+      label: What you typed
+      placeholder: open notepad on the left and calculator on the right
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: parse
+    attributes:
+      label: Output of chronos --parse
+      description: Run `chronos --parse "your sentence"` in a terminal and paste the result.
+      render: text
