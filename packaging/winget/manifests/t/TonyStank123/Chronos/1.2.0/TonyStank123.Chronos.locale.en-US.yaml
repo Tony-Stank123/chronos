@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: TonyStank123.Chronos
+PackageVersion: 1.2.0
+PackageLocale: en-US
+Publisher: Tony-Stank123
+PublisherUrl: https://github.com/Tony-Stank123
+PublisherSupportUrl: https://github.com/Tony-Stank123/chronos/issues
+PackageName: Chronos
+PackageUrl: https://github.com/Tony-Stank123/chronos
+License: MIT
+LicenseUrl: https://github.com/Tony-Stank123/chronos/blob/main/LICENSE
+ShortDescription: A fast, private launcher for Windows that searches inside your files and arranges windows from a sentence.
+Description: |-
+  Chronos is a keyboard launcher for Windows 11. It searches every file on your PC by name and the words inside documents,
+  answers maths and unit questions, and arranges apps from sentences such as "open settings on the right and notepad on the left".
+  It can also show its results beside Windows search. It runs offline, is a single 1.5 MB program and uses about 1 MB of RAM while waiting.
+Moniker: chronos
+Tags:
+  - launcher
+  - search
+  - file-search
+  - productivity
+  - window-manager
+  - spotlight
+  - raycast
+ReleaseNotesUrl: https://github.com/Tony-Stank123/chronos/releases/tag/v1.2.0
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0
