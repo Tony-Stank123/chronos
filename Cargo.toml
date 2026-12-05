@@ -1,6 +1,6 @@
 [package]
 name = "chronos"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 description = "A small, fast launcher for Windows: find files, search inside documents and arrange apps by typing a sentence"
 license = "MIT"

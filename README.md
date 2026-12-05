@@ -68,7 +68,7 @@ Type a few words you remember and get the documents that **contain** them, with 
 
 Keep using the Start menu the way you always have. Press <kbd>Win</kbd> or <kbd>Win</kbd> <kbd>S</kbd> and start typing: Windows search stays exactly as it is, and a slim Chronos panel appears beside it with your files, document contents, apps, answers and commands for the same words.
 
-<p align="center"><img src="docs/images/screenshots/windows-search.png" width="430" alt="The Chronos panel that appears beside Windows search, listing Notepad, a document and a custom command"></p>
+<p align="center"><img src="docs/images/windows-search.gif" width="430" alt="As words are typed in Windows search, the Chronos panel beside it lists Notepad, a document, a custom command and a unit conversion"></p>
 
 | Key, while typing in Windows search | Action |
 |---|---|
