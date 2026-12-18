@@ -1,8 +1,9 @@
+#include "version.h"
 1 ICON "chronos.ico"
 1 24 "app.manifest"
 1 VERSIONINFO
-FILEVERSION 1,1,0,0
-PRODUCTVERSION 1,1,0,0
+FILEVERSION VER_NUM
+PRODUCTVERSION VER_NUM
 FILEOS 0x40004L
 FILETYPE 0x1L
 BEGIN
@@ -12,8 +13,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "Chronos Launcher"
       VALUE "ProductName", "Chronos"
-      VALUE "FileVersion", "1.1.0"
-      VALUE "ProductVersion", "1.1.0"
+      VALUE "FileVersion", VER_STR
+      VALUE "ProductVersion", VER_STR
     END
   END
   BLOCK "VarFileInfo"

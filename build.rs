@@ -10,9 +10,17 @@ fn find_rc() -> Option<PathBuf> {
 
 fn main() {
     println!("cargo:rerun-if-changed=assets");
-    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("chronos.res");
+    println!("cargo:rerun-if-changed=Cargo.toml");
+    let dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let out = dir.join("chronos.res");
+    // the version shown in the file's Properties comes from Cargo.toml, so it can't fall behind
+    let v = env::var("CARGO_PKG_VERSION").unwrap();
+    let n = |k: &str| env::var(k).unwrap_or_else(|_| "0".into());
+    let numbers = format!("{},{},{},0", n("CARGO_PKG_VERSION_MAJOR"), n("CARGO_PKG_VERSION_MINOR"), n("CARGO_PKG_VERSION_PATCH"));
+    fs::write(dir.join("version.h"), format!("#define VER_NUM {numbers}\n#define VER_STR \"{v}\"\n")).unwrap();
     if let Some(rc) = find_rc() {
-        let status = Command::new(rc).current_dir("assets").arg("/nologo").arg("/fo").arg(&out).arg("chronos.rc").status();
+        let status =
+            Command::new(rc).current_dir("assets").arg("/nologo").arg("/i").arg(&dir).arg("/fo").arg(&out).arg("chronos.rc").status();
         if status.map(|s| s.success()).unwrap_or(false) {
             println!("cargo:rustc-link-arg-bins={}", out.display());
             println!("cargo:rustc-link-arg-bins=/MANIFEST:NO");

@@ -9,6 +9,6 @@ ReleaseDate: 2026-12-18
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/Tony-Stank123/chronos/releases/download/v1.3.0/chronos.exe
-    InstallerSha256: DF7545FA049818BA2EB399C7D69CEC3FB1FC21829C090B19360FC7DCC1A95AF3
+    InstallerSha256: 7EF89083A71C350BCFC43206412768D8831235BECAC5D63CFEED3A23AB72BC9C
 ManifestType: installer
 ManifestVersion: 1.9.0
