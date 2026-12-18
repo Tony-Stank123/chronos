@@ -10,8 +10,8 @@ winget install TonyStank123.Chronos
 
 1. Check the manifest locally (Windows):
    ```powershell
-   winget validate --manifest packaging\winget\manifests\t\TonyStank123\Chronos\1.2.0
-   winget install --manifest packaging\winget\manifests\t\TonyStank123\Chronos\1.2.0
+   winget validate --manifest packaging\winget\manifests\t\TonyStank123\Chronos\1.3.0
+   winget install --manifest packaging\winget\manifests\t\TonyStank123\Chronos\1.3.0
    ```
    Local manifests must first be allowed with `winget settings --enable LocalManifestFiles` (run as administrator).
 2. Fork `microsoft/winget-pkgs`, copy the `manifests/t/TonyStank123/Chronos/<version>` folder to the same path there, and open a pull request.

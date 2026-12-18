@@ -2,7 +2,7 @@
 
 All notable changes to Chronos are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-18
 
 ### Fixed
 - The launch shortcut now works while games and other full-screen apps that block shortcuts are in front: a lightweight backup notices the keys when Windows doesn't deliver them.
@@ -55,7 +55,7 @@ First public release.
 - Calculator, unit conversion, timers, reminders, notes, clipboard history, system controls.
 - Your own commands and saved window layouts.
 
-[Unreleased]: https://github.com/Tony-Stank123/chronos/compare/v1.2.0...HEAD
+[1.3.0]: https://github.com/Tony-Stank123/chronos/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Tony-Stank123/chronos/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Tony-Stank123/chronos/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Tony-Stank123/chronos/commits/v1.1.0
