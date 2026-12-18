@@ -159,6 +159,13 @@ impl Plan {
             Step::Sys(x) => matches!(x, Sys::Shutdown | Sys::Restart | Sys::SignOut | Sys::EmptyBin | Sys::Sleep),
             Step::CloseAll(_) => true,
             Step::Window(w) => w.verb == Verb::Kill,
+            // "shutdown in 10 minutes" deserves the same second Enter as "shut down"
+            Step::Later { command, .. } => {
+                matches!(
+                    system(&command.to_ascii_lowercase()),
+                    Some(Sys::Shutdown | Sys::Restart | Sys::SignOut | Sys::EmptyBin | Sys::Sleep)
+                )
+            }
             _ => false,
         })
     }
@@ -326,6 +333,7 @@ pub fn describe(step: &Step) -> String {
         Step::Later { secs, command } => format!("In {}: {command}", human_duration(*secs)),
         Step::Note(t) => format!("Save note: {t}"),
         Step::SaveWorkspace(n) => format!("Save current layout as “{n}”"),
+        Step::LoadWorkspace(n) if n == UNDO => "Put the windows back where they were".into(),
         Step::LoadWorkspace(n) => format!("Restore layout “{n}”"),
         Step::DeleteWorkspace(n) => format!("Delete layout “{n}”"),
         Step::SetRoutine { name, body: Some(b) } => format!("Create command “{name}” = {b}"),
@@ -458,6 +466,9 @@ const SETTINGS_PAGES: &[(&str, &str)] = &[
     ("gaming", "ms-settings:gaming-gamebar"),
 ];
 
+/// The layout saved automatically before each command that moves windows, for "undo".
+pub const UNDO: &str = "_undo";
+
 pub fn settings_pages() -> impl Iterator<Item = (&'static str, &'static str)> {
     SETTINGS_PAGES.iter().copied()
 }
@@ -564,7 +575,14 @@ fn strip_politeness(s: &str) -> &str {
             "chronos ",
             "i want you to ",
             "i want to ",
+            "i wanna ",
+            "i need to ",
             "i'd like to ",
+            "i would like to ",
+            "go ahead and ",
+            "help me ",
+            "quickly ",
+            "hey ",
             "let's ",
             "lets ",
             "kindly ",
@@ -608,6 +626,11 @@ fn parse_depth(input: &str, cx: &Context, depth: u8) -> Option<Plan> {
     }
     let collapsed = raw.split_whitespace().collect::<Vec<_>>().join(" ");
     let low = collapsed.to_ascii_lowercase();
+    // a question is answered by search, not carried out ("how much disk space is left")
+    let first = low.split_whitespace().next().unwrap_or("");
+    if matches!(first, "what" | "what's" | "whats" | "how" | "why" | "when" | "where" | "who" | "which" | "is" | "are" | "does" | "do") {
+        return None;
+    }
 
     // user-defined routines
     let routine_name = low.strip_prefix("run ").unwrap_or(&low);
@@ -738,6 +761,46 @@ fn whole_line(raw: &str, low: &str, cx: &Context) -> Option<Step> {
         return Some(s);
     }
 
+    // "wifi settings" on its own
+    if let Some(page) = low.strip_suffix(" settings").or_else(|| low.strip_suffix(" setting"))
+        && SETTINGS_PAGES.iter().any(|(n, _)| *n == page)
+        && let Target::Url { name, url } = resolve(low, cx, false)
+    {
+        return Some(Step::Window(WindowStep {
+            verb: Verb::Open,
+            target: Target::Url { name, url },
+            place: Place::Keep,
+            screen: Screen::Current,
+            new_window: false,
+            private: false,
+            argument: None,
+        }));
+    }
+
+    // "look up the weather on google", "search lofi on youtube", "find cats on reddit"
+    for lead in ["look up ", "lookup ", "search for ", "search ", "find ", "look for "] {
+        let Some(rest) = tail(lead) else { continue };
+        let rest_low = rest.to_ascii_lowercase();
+        for (prefix, name, template) in SEARCHES {
+            let engine = prefix.trim_end();
+            if engine.contains(' ') {
+                continue;
+            }
+            for glue in [" on ", " in ", " using ", " with "] {
+                if let Some(q) = rest_low.strip_suffix(&format!("{glue}{engine}")).map(|q| &rest[..q.len()])
+                    && !q.trim().is_empty()
+                {
+                    let q = q.trim();
+                    return Some(Step::Web {
+                        label: format!("Search {name} for “{q}”"),
+                        url: template.replace("{q}", &url_encode(q)),
+                        place: Place::Keep,
+                    });
+                }
+            }
+        }
+    }
+
     // web searches
     let whole_app = apps::find(cx.apps, low).is_some_and(|(_, s)| s >= 90);
     if !whole_app {
@@ -796,11 +859,33 @@ fn whole_line(raw: &str, low: &str, cx: &Context) -> Option<Step> {
             })
             .unwrap_or_default()
     };
+    let head_owned = format!(" {head} ").replace(" my ", " ").replace(" the ", " ").replace(" all of ", " all ").replace(" of ", " ");
+    let head = head_owned.trim();
     match head {
+        "undo"
+        | "undo that"
+        | "undo it"
+        | "undo last"
+        | "undo last command"
+        | "put it back"
+        | "put them back"
+        | "put everything back"
+        | "put back"
+        | "put windows back"
+        | "revert"
+        | "go back"
+        | "change it back"
+        | "undo layout"
+        | "previous layout" => {
+            return Some(Step::LoadWorkspace(UNDO.into()));
+        }
         "close all" | "close everything" | "close all windows" | "close all apps" | "quit all apps" | "quit everything" => {
             return Some(Step::CloseAll(exceptions()));
         }
         "minimize all"
+        | "minimize windows"
+        | "minimise windows"
+        | "hide windows"
         | "minimise all"
         | "minimize everything"
         | "minimise everything"
@@ -812,7 +897,7 @@ fn whole_line(raw: &str, low: &str, cx: &Context) -> Option<Step> {
         | "clear my screen" => {
             return Some(Step::MinimizeAll(exceptions()));
         }
-        "show desktop" | "show the desktop" | "go to desktop" => return Some(Step::ShowDesktop),
+        "show desktop" | "show the desktop" | "go to desktop" | "show me desktop" | "desktop" => return Some(Step::ShowDesktop),
         "restore all" | "restore everything" | "restore all windows" | "unminimize all" | "bring everything back" => {
             return Some(Step::RestoreAll);
         }
@@ -824,6 +909,11 @@ fn whole_line(raw: &str, low: &str, cx: &Context) -> Option<Step> {
         | "tile everything"
         | "arrange all windows"
         | "organize windows"
+        | "organise windows"
+        | "tile"
+        | "tile them"
+        | "arrange them"
+        | "sort windows"
         | "organize my windows"
         | "tidy up"
         | "tidy windows" => {
@@ -914,9 +1004,9 @@ fn timer(raw: &str, low: &str) -> Option<Step> {
             return Some(Step::Later { secs, command: text(from, w.len()) });
         }
     }
-    for i in 2..w.len() {
+    for i in 1..w.len() {
         if (w[i] == "in" || w[i] == "after")
-            && verb_of(&w[..1]).is_some()
+            && (verb_of(&w[..1]).is_some() || system(&w[..i].join(" ")).is_some())
             && let Some((secs, used)) = duration_at(&w[i + 1..])
             && i + 1 + used == w.len()
         {
@@ -931,6 +1021,22 @@ fn system(low: &str) -> Option<Sys> {
         words(low).into_iter().filter(|w| !matches!(*w, "the" | "my" | "please" | "to" | "a" | "this" | "turn" | "set" | "make")).collect();
     let s = cleaned.join(" ");
     let s = s.trim_end_matches('%');
+    // "turn on dark mode", "switch off the sound", "disable dark mode", "dark mode off"
+    let on_off = [("on ", true), ("off ", false), ("enable ", true), ("disable ", false), ("activate ", true), ("deactivate ", false)]
+        .iter()
+        .find_map(|(p, v)| s.strip_prefix(p).map(|r| (r, *v)))
+        .or_else(|| s.strip_suffix(" on").map(|r| (r, true)))
+        .or_else(|| s.strip_suffix(" off").map(|r| (r, false)));
+    if let Some((what, on)) = on_off {
+        match what.trim() {
+            "dark mode" | "dark theme" | "night mode" => return Some(Sys::Theme(Some(on))),
+            "light mode" | "light theme" => return Some(Sys::Theme(Some(!on))),
+            "sound" | "volume" | "audio" | "speakers" | "speaker" => return Some(Sys::Mute(!on)),
+            "mute" => return Some(Sys::Mute(on)),
+            "start with windows" | "startup" | "run at startup" => return Some(Sys::Startup(on)),
+            _ => {}
+        }
+    }
     let last_num = cleaned.last().and_then(|w| w.trim_end_matches('%').parse::<u32>().ok()).map(|n| n.min(100));
     for p in ["volume", "sound", "sound volume", "volume at"] {
         if s.strip_prefix(p).is_some_and(|r| r.trim().parse::<u32>().is_ok()) {
@@ -944,16 +1050,37 @@ fn system(low: &str) -> Option<Sys> {
         s == base || ["pc", "computer", "laptop", "screen", "system", "machine", "windows"].iter().any(|n| s == format!("{base} {n}"))
     };
     Some(match s {
-        "volume up" | "up volume" | "louder" | "increase volume" | "raise volume" => Sys::VolumeStep(10),
-        "volume down" | "down volume" | "quieter" | "decrease volume" | "lower volume" | "softer" => Sys::VolumeStep(-10),
+        "volume up" | "up volume" | "louder" | "increase volume" | "raise volume" | "it up" | "volume higher" | "more volume"
+        | "sound up" | "up sound" | "louder please" => Sys::VolumeStep(10),
+        "volume down" | "down volume" | "quieter" | "decrease volume" | "lower volume" | "softer" | "it down" | "volume lower"
+        | "less volume" | "sound down" | "down sound" => Sys::VolumeStep(-10),
         "max volume" | "volume max" | "full volume" => Sys::VolumeSet(100),
         "mute" | "mute volume" | "mute sound" | "silence" | "mute audio" => Sys::Mute(true),
         "unmute" | "unmute volume" | "unmute sound" | "unmute audio" => Sys::Mute(false),
         "play" | "pause" | "play pause" | "pause music" | "play music" | "resume music" | "pause song" | "pause video" => Sys::PlayPause,
-        "next song" | "next track" | "skip song" | "skip track" | "skip" => Sys::NextTrack,
-        "previous song" | "previous track" | "last song" | "prev song" | "prev track" => Sys::PrevTrack,
-        "brightness up" | "increase brightness" | "brighter" | "raise brightness" => Sys::BrightnessStep(15),
-        "brightness down" | "decrease brightness" | "dimmer" | "lower brightness" | "dim screen" | "dim" => Sys::BrightnessStep(-15),
+        "next song" | "next track" | "skip song" | "skip track" | "skip" | "skip this song" | "next" | "skip this track" => Sys::NextTrack,
+        "previous song" | "previous track" | "last song" | "prev song" | "prev track" | "go back song" | "back song" | "last track"
+        | "previous" | "song before" => Sys::PrevTrack,
+        "brightness up"
+        | "increase brightness"
+        | "brighter"
+        | "raise brightness"
+        | "screen brighter"
+        | "brighter screen"
+        | "increase screen brightness"
+        | "screen brightness up" => Sys::BrightnessStep(15),
+        "brightness down"
+        | "decrease brightness"
+        | "dimmer"
+        | "lower brightness"
+        | "dim screen"
+        | "dim"
+        | "screen dimmer"
+        | "dimmer screen"
+        | "screen darker"
+        | "darker screen"
+        | "darker"
+        | "screen brightness down" => Sys::BrightnessStep(-15),
         "max brightness" | "full brightness" => Sys::BrightnessSet(100),
         "go sleep" | "put pc sleep" | "put laptop sleep" | "put computer sleep" => Sys::Sleep,
         "empty recycle bin" | "empty trash" | "empty bin" | "clear recycle bin" => Sys::EmptyBin,
@@ -963,7 +1090,8 @@ fn system(low: &str) -> Option<Sys> {
         }
         "toggle theme" | "toggle dark mode" | "switch theme" => Sys::Theme(None),
         "screenshot" | "take screenshot" | "capture screen" | "screen capture" => Sys::Screenshot,
-        "ip" | "ip address" | "copy ip" | "what is ip" | "show ip" | "what's ip" => Sys::CopyIp,
+        "ip" | "ip address" | "copy ip" | "what is ip" | "show ip" | "what's ip" | "copy ip address" | "what is ip address"
+        | "what's ip address" | "whats ip" | "show ip address" => Sys::CopyIp,
         "uuid" | "guid" | "generate uuid" | "new uuid" | "copy uuid" => Sys::CopyUuid,
         "generate password" | "new password" | "random password" => Sys::CopyPassword(20),
         "copy date" | "copy today's date" | "copy todays date" => Sys::CopyDate,
@@ -1006,7 +1134,7 @@ fn verb_of(w: &[&str]) -> Option<(Verb, usize)> {
     }
     Some((
         match *w.first()? {
-            "open" | "launch" | "start" | "run" | "show" | "load" => Verb::Open,
+            "open" | "launch" | "start" | "run" | "show" | "load" | "use" | "get" => Verb::Open,
             "move" | "snap" | "put" | "place" | "send" | "throw" | "drag" | "dock" | "pin" | "keep" | "make" | "set" => Verb::Arrange,
             "close" | "quit" | "exit" => Verb::Close,
             "kill" | "terminate" => Verb::Kill,
@@ -1046,6 +1174,7 @@ const FILLER: &[&str] = &[
     "its",
     "onto",
     "into",
+    "me",
 ];
 
 /// Finds and removes a position phrase ("on the left", "top right corner", "left two thirds").
@@ -1293,6 +1422,10 @@ fn resolve(phrase: &str, cx: &Context, window_op: bool) -> Target {
     {
         return Target::App(a.clone());
     }
+    // "notepad take", "me file explorer": an app name with extra words around it
+    if let Some(a) = app_within(cx.apps, p) {
+        return Target::App(a.clone());
+    }
     if window_op {
         return Target::Window(p.to_string());
     }
@@ -1306,11 +1439,78 @@ fn resolve(phrase: &str, cx: &Context, window_op: bool) -> Target {
     }
     if p.len() >= 3
         && let Some((path, dir)) = (cx.find_file)(bare)
+        && names_all(&path, bare)
     {
         let name = path.rsplit('\\').find(|s| !s.is_empty()).unwrap_or(&path).to_string();
         return if dir { Target::Folder { name, path } } else { Target::File { name, path } };
     }
     Target::Window(p.to_string())
+}
+
+/// Words too general to name an app on their own.
+const GENERIC: &[&str] = &[
+    "screen",
+    "window",
+    "windows",
+    "music",
+    "sound",
+    "volume",
+    "brightness",
+    "mode",
+    "dark",
+    "light",
+    "file",
+    "files",
+    "folder",
+    "app",
+    "apps",
+    "new",
+    "the",
+    "this",
+    "that",
+    "take",
+    "half",
+    "side",
+    "song",
+    "video",
+    "game",
+    "games",
+    "web",
+    "page",
+];
+
+/// The best-known app named by part of `phrase`, for phrases with extra words around the name.
+fn app_within<'a>(list: &'a [App], phrase: &str) -> Option<&'a App> {
+    let w: Vec<&str> = phrase.split_whitespace().collect();
+    for len in (1..w.len()).rev() {
+        let mut best: Option<(&App, i32)> = None;
+        for start in 0..=w.len() - len {
+            let span = &w[start..start + len];
+            if span.iter().all(|x| FILLER.contains(x) || GENERIC.contains(x)) {
+                continue;
+            }
+            if len == 1 && (span[0].len() < 4 || GENERIC.contains(&span[0])) {
+                continue;
+            }
+            if let Some((a, s)) = apps::find(list, &span.join(" "))
+                && s >= 85
+                && best.is_none_or(|b| s > b.1)
+            {
+                best = Some((a, s));
+            }
+        }
+        if let Some((a, _)) = best {
+            return Some(a);
+        }
+    }
+    None
+}
+
+/// Whether a file's name contains every meaningful word that was typed, so a loose
+/// phrase such as "the screen brighter" never opens an unrelated file.
+fn names_all(path: &str, typed: &str) -> bool {
+    let name = apps::norm(path.trim_end_matches('\\').rsplit('\\').next().unwrap_or(path));
+    apps::norm(typed).split_whitespace().filter(|w| !FILLER.contains(w)).all(|w| name.contains(w))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1369,6 +1569,8 @@ fn parse_segment(segment: &str, cx: &Context, inherited: &mut Option<Verb>) -> O
     }
     // a name that itself contains "and" stays whole when it is a known app
     let text = text.replace(" and ", ",").replace(" & ", ",").replace(" + ", ",").replace(" also ", ",").replace(" plus ", ",");
+
+    let text = split_after_places(&text);
 
     let mut windows: Vec<(WindowStep, bool)> = Vec::new(); // (step, had explicit verb)
     let mut others: Vec<(usize, Step)> = Vec::new();
@@ -1486,6 +1688,9 @@ fn parse_segment(segment: &str, cx: &Context, inherited: &mut Option<Verb>) -> O
                 return None;
             }
         }
+        if matches!(target, Target::Url { .. }) && verb == Verb::Focus {
+            verb = Verb::Open;
+        }
         if let Target::Window(n) = &target
             && matches!(verb, Verb::Open)
         {
@@ -1526,6 +1731,39 @@ fn parse_segment(segment: &str, cx: &Context, inherited: &mut Option<Verb>) -> O
         steps.insert((at + offset).min(steps.len()), s);
     }
     Some(steps)
+}
+
+/// "discord left spotify right" → "discord left, spotify right": a position word followed by a
+/// new name ends the clause, but only once the clause already names something.
+fn split_after_places(text: &str) -> String {
+    const PLACES: &[&str] = &["left", "right", "top", "bottom", "fullscreen", "maximized", "maximised", "centre", "center", "middle"];
+    const CONTINUES: &[&str] = &[
+        "left", "right", "top", "bottom", "half", "side", "third", "thirds", "two", "corner", "of", "screen", "part", "section", "and",
+        "monitor", "display", "on", "with", "using", "in", "at", "for", "to", "the", "a", "then", "also", "plus", "&", "+",
+    ];
+    let spaced = text.replace(',', " , ");
+    let tokens: Vec<&str> = spaced.split_whitespace().collect();
+    let mut out: Vec<String> = Vec::with_capacity(tokens.len() + 2);
+    let mut named = false;
+    for (i, t) in tokens.iter().enumerate() {
+        let t = *t;
+        out.push(t.to_string());
+        if t == "," {
+            named = false;
+        } else if PLACES.contains(&t) {
+            if named
+                && let Some(next) = tokens.get(i + 1)
+                && *next != ","
+                && !CONTINUES.contains(next)
+            {
+                out.push(",".into());
+                named = false;
+            }
+        } else if !FILLER.contains(&t) && verb_of(&[t]).is_none() {
+            named = true;
+        }
+    }
+    format!(" {} ", out.join(" "))
 }
 
 /// Fills in the positions the user left implicit.
@@ -1674,4 +1912,22 @@ fn merge(parts: &[Slot]) -> Slot {
         }
     }
     v.into_iter().max_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h))).unwrap_or(parts[0])
+}
+
+#[cfg(test)]
+mod phrase_tests {
+    use super::split_after_places;
+
+    #[test]
+    fn splits_only_after_a_named_position() {
+        assert_eq!(
+            split_after_places(" discord left spotify right ").split_whitespace().collect::<Vec<_>>(),
+            ["discord", "left", ",", "spotify", "right"]
+        );
+        // already separated: unchanged apart from spacing
+        assert!(!split_after_places(" notepad top right,paint bottom right ").contains("top ,"));
+        // a position before the name stays with it
+        assert!(!split_after_places(" left notepad ").contains(','));
+        assert!(!split_after_places(" put discord on the left side of the screen ").contains(','));
+    }
 }

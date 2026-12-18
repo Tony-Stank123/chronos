@@ -51,6 +51,14 @@ pub fn spawn(run: Run, plan: Plan, delay: Duration) {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         }
         std::thread::sleep(delay);
+        // remember where everything was, so "undo" can put it back
+        let moves_windows = plan.steps.iter().any(|s| {
+            matches!(s, Step::Window(_) | Step::TileAll | Step::Swap(..) | Step::MinimizeAll(_) | Step::RestoreAll)
+                || matches!(s, Step::LoadWorkspace(n) if n != nlp::UNDO)
+        });
+        if moves_windows {
+            wm::save_workspace(nlp::UNDO);
+        }
         execute(&run, &plan);
     });
 }
@@ -652,7 +660,11 @@ fn sleep_wall(secs: u64) {
 
 fn load_workspace(run: &Run, name: &str) {
     let Some(saved) = wm::load_workspace(name) else {
-        notify(run, "No such layout", name.to_string());
+        if name == nlp::UNDO {
+            notify(run, "Nothing to undo", "Undo puts windows back after a command that moved them.");
+        } else {
+            notify(run, "No such layout", name.to_string());
+        }
         return;
     };
     let apps = run.engine.apps();

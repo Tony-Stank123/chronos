@@ -175,7 +175,9 @@ How: indexes are memory-mapped instead of loaded, drawing uses Direct2D without 
 <details>
 <summary><b>Alt + Space doesn't open it.</b></summary>
 
-Another app owns that shortcut, so Chronos picked the next free one: hover the tray icon to see which. Choose your own in **Settings › Shortcut to open Chronos**.
+First check that Chronos is running (its icon is in the tray). Installing it turns on **Start with Windows**, so it is there after a restart; you can change that in Settings.
+
+If it is running, another app may own that shortcut, so Chronos picked the next free one: hover the tray icon to see which, or choose your own in **Settings › Shortcut to open Chronos**. Games that block other programs' shortcuts are handled by a backup that notices the keys anyway. Games in exclusive full-screen mode can still hide Chronos; switch the game to borderless or windowed mode.
 </details>
 
 <details>

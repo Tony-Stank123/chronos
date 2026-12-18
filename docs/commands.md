@@ -34,6 +34,10 @@ Name the apps and where they go. Apps that are not running are started; apps tha
 
 **The window you are using:** `snap this to the left`, `maximize this`, `center this`, `close this`, `move this to the other monitor`.
 
+**Undo:** `undo` (or `put it back`) returns every window to where it was before the last command that moved, opened, minimised or tiled windows.
+
+Names don't need a verb or "and": `discord left spotify right` works, and extra words are ignored, as in `make notepad take the left half`.
+
 **All windows:** `tile all windows`, `swap windows`, `minimize all`, `restore all`, `show desktop`, `focus mode on notepad` (minimises everything else), `close everything except edge`.
 
 **Switching:** `switch to edge`, `close notepad`, `kill notepad` (force quit).
@@ -50,7 +54,7 @@ Positions you can name: left, right, top, bottom, top left, top right, bottom le
 | `open youtube on right and notepad on left` | websites can be placed like apps |
 | `open downloads on left and documents on right` | folders too |
 | `open recycle bin`, `open task manager` | Windows places and tools |
-| `google rust async`, `youtube lofi` | web searches in your default browser |
+| `google rust async`, `youtube lofi`, `look up the weather on google` | web searches in your default browser |
 
 ## Searching
 
@@ -70,7 +74,7 @@ Filters can be combined: `kind:document modified:week budget`.
 
 ## Answers
 
-Press **Enter** on an answer to copy it.
+Press **Enter** on an answer to copy it. Questions work too: `what's 15% of 80`, `what time is it`, `how much battery do I have`, `how much disk space is left`.
 
 | Example | Result |
 |---|---|
@@ -79,7 +83,8 @@ Press **Enter** on an answer to copy it.
 | `255 in hex`, `0xff`, `0b1010` | number bases |
 | `#4f8cff`, `rgb(79, 140, 255)` | colour formats, with a swatch |
 | `days until christmas` | counting days |
-| `battery`, `disk space` | system facts |
+| `battery`, `disk space`, `memory`, `uptime` | system facts |
+| `time`, `date` | the current time and date |
 | `emoji rocket` or `:rocket` | emoji, pasted into the app you were using |
 | `ip address`, `generate password`, `uuid` | copied to the clipboard |
 
@@ -111,12 +116,13 @@ To save copied text as a snippet, copy it first and type `snippet` followed by a
 | `volume 40`, `volume up`, `mute` | sound |
 | `play pause`, `next song`, `previous song` | media keys |
 | `brightness 60`, `brightness down` | built-in display brightness |
-| `dark mode`, `light mode`, `toggle dark mode` | Windows colour mode |
+| `dark mode`, `turn on dark mode`, `light mode`, `toggle dark mode` | Windows colour mode |
+| `turn off the sound`, `turn it down`, `go back a song` | sound and media, in everyday words |
 | `screenshot` | the Windows snipping tool |
 | `lock`, `sleep`, `restart`, `shutdown` | power |
 | `empty recycle bin` | after a second Enter |
 
-Commands can be chained with *and*: `set volume to 25 and open notepad on left`.
+Commands can be chained with *and*: `set volume to 25 and open notepad on left`. Any command can be delayed: `shutdown in 10 minutes`, `open spotify in 5 minutes` (a delayed shutdown or restart still asks for a second Enter).
 
 ## Your own commands
 

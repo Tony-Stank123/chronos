@@ -69,6 +69,10 @@ pub fn shell_open(target: &str, args: Option<&str>) -> bool {
 
 fn junk(name: &str) -> bool {
     let n = name.to_lowercase();
+    // real apps whose names look like help files
+    if n == "get help" || n == "tips" {
+        return false;
+    }
     ["uninstall", "readme", "read me", "release notes", "documentation", "license", " website", " help", "manual"]
         .iter()
         .any(|j| n.contains(j))

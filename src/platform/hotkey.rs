@@ -95,3 +95,85 @@ mod tests {
         assert!(parse("alt").is_none());
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Backup for the launch shortcut.
+//
+// Many games (and some other full-screen apps) ask Windows not to deliver other programs'
+// shortcuts while they are in front, so RegisterHotKey never fires there. A low-level keyboard
+// hook still sees the keys. It runs on its own thread so a busy launcher never delays typing,
+// and it only reports the combination: the launcher acts on it if the normal shortcut didn't
+// arrive. Keys are never stored or swallowed.
+
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+
+use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, DispatchMessageW, GetMessageW, KBDLLHOOKSTRUCT, MSG, PostMessageW, SetWindowsHookExW, TranslateMessage, WH_KEYBOARD_LL,
+    WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
+};
+
+static BACKUP_TARGET: AtomicIsize = AtomicIsize::new(0);
+static BACKUP_MSG: AtomicU32 = AtomicU32::new(0);
+/// modifier bits (MOD_ALT 1, MOD_CONTROL 2, MOD_SHIFT 4, MOD_WIN 8) << 16 | virtual key; 0 for none
+static BACKUP_COMBO: AtomicU32 = AtomicU32::new(0);
+static BACKUP_DOWN: AtomicBool = AtomicBool::new(false);
+static BACKUP_STARTED: AtomicBool = AtomicBool::new(false);
+
+fn pressed(vk: u16) -> bool {
+    unsafe { GetAsyncKeyState(vk as i32) as u16 & 0x8000 != 0 }
+}
+
+unsafe extern "system" fn backup_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code >= 0 {
+        let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
+        let combo = BACKUP_COMBO.load(Ordering::Relaxed);
+        let msg = wparam.0 as u32;
+        if combo != 0 && info.vkCode == combo & 0xFFFF {
+            if msg == WM_KEYUP || msg == WM_SYSKEYUP {
+                BACKUP_DOWN.store(false, Ordering::Relaxed);
+            } else if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && !BACKUP_DOWN.swap(true, Ordering::Relaxed) {
+                let mods = combo >> 16;
+                let held = (pressed(VK_MENU.0) as u32)
+                    | (pressed(VK_CONTROL.0) as u32) << 1
+                    | (pressed(VK_SHIFT.0) as u32) << 2
+                    | ((pressed(VK_LWIN.0) || pressed(VK_RWIN.0)) as u32) << 3;
+                if held == mods {
+                    let target = BACKUP_TARGET.load(Ordering::Relaxed);
+                    unsafe {
+                        let _ = PostMessageW(
+                            Some(windows::Win32::Foundation::HWND(target as *mut _)),
+                            BACKUP_MSG.load(Ordering::Relaxed),
+                            WPARAM(0),
+                            LPARAM(0),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+/// Watches for `combo` (as written in the settings file) and posts `msg` to `target` when it is
+/// pressed. Call again to change the combination; `None` stops reporting.
+pub fn backup(target: isize, msg: u32, combo: Option<&str>) {
+    let packed = combo.and_then(parse).map(|(mods, vk)| (mods.0 & 0xF) << 16 | vk).unwrap_or(0);
+    BACKUP_TARGET.store(target, Ordering::Relaxed);
+    BACKUP_MSG.store(msg, Ordering::Relaxed);
+    BACKUP_COMBO.store(packed, Ordering::Relaxed);
+    if packed != 0 && !BACKUP_STARTED.swap(true, Ordering::SeqCst) {
+        std::thread::spawn(|| unsafe {
+            let Ok(_hook) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(backup_proc), None, 0) else {
+                BACKUP_STARTED.store(false, Ordering::SeqCst);
+                return;
+            };
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        });
+    }
+}

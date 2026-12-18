@@ -42,6 +42,10 @@ pub const WM_SHOWUP: u32 = WM_APP + 3;
 pub const WM_QUITAPP: u32 = WM_APP + 4;
 const WM_TRAY: u32 = WM_APP + 5;
 const WM_SETTINGS: u32 = WM_APP + 6;
+/// the launch shortcut, seen by the backup keyboard watcher
+const WM_BACKUP_KEY: u32 = WM_APP + 8;
+/// the launcher was shown but Windows didn't give it the keyboard
+const WM_FOCUS_CHECK: u32 = WM_APP + 9;
 const WM_MOUSELEAVE_: u32 = 0x02A3;
 
 const T_FRAME: usize = 1;
@@ -49,6 +53,8 @@ const T_TRIM: usize = 2;
 const T_UPKEEP: usize = 3;
 /// follows the focused window while a pinned launcher sits in the background
 const T_FOCUS: usize = 4;
+/// waits briefly for the real shortcut before trusting the backup watcher
+const T_BACKUP: usize = 5;
 
 const BLINK_MS: u32 = 530;
 const MAIN_HOTKEY: i32 = 1;
@@ -117,6 +123,12 @@ struct Win {
     custom: Vec<String>,
     capturing: Option<CaptureFor>,
     combo: Option<String>,
+    /// when the launch shortcut last arrived the normal way
+    last_hotkey: Instant,
+    /// when the backup watcher last opened or closed the launcher
+    last_backup: Instant,
+    /// how many times the launcher has asked for the keyboard since it was shown
+    focus_tries: u32,
     side: Side,
     /// results for what is typed in Windows search
     side_view: View,
@@ -159,11 +171,12 @@ fn unregister(hwnd: HWND, id: i32) {
 }
 
 /// Registers the configured shortcut, falling back when another app already owns it.
+/// Returns the combination that was registered.
 fn register_launch_key(hwnd: HWND, wanted: &str) -> Option<String> {
     [wanted, "alt+space", "ctrl+alt+space", "ctrl+shift+space", "win+shift+space"]
         .into_iter()
         .find(|c| try_register(hwnd, MAIN_HOTKEY, c))
-        .map(hotkey::pretty)
+        .map(str::to_string)
 }
 
 fn placement_file() -> std::path::PathBuf {
@@ -379,6 +392,7 @@ impl Win {
         }
         self.visible = true;
         self.focused = true;
+        self.focus_tries = 0;
         self.closing_at = None;
         self.hide_at = None;
         self.apply_appearance();
@@ -490,7 +504,8 @@ impl Win {
             unregister(self.hwnd, CUSTOM_HOTKEYS + i as i32);
         }
         let main = register_launch_key(self.hwnd, &cfg.hotkey);
-        self.view.hotkey = main.unwrap_or_else(|| "tray icon".into());
+        hotkey::backup(self.hwnd.0 as isize, WM_BACKUP_KEY, main.as_deref());
+        self.view.hotkey = main.map(|c| hotkey::pretty(&c)).unwrap_or_else(|| "tray icon".into());
         self.custom = cfg
             .hotkeys
             .iter()
@@ -1524,14 +1539,27 @@ impl Win {
             WM_MESSAGES => self.drain(tasks),
             WM_HOTKEY if wparam.0 as i32 >= CUSTOM_HOTKEYS => self.run_shortcut((wparam.0 as i32 - CUSTOM_HOTKEYS) as usize, tasks),
             WM_HOTKEY | WM_TOGGLE => {
-                // a pinned window left in the background is brought forward, not closed
-                let front = unsafe { GetForegroundWindow() } == self.hwnd;
-                if self.visible && self.closing_at.is_none() && (front || msg == WM_TOGGLE) {
-                    self.hide();
-                } else {
-                    self.show(tasks);
+                if msg == WM_HOTKEY {
+                    self.last_hotkey = Instant::now();
+                    unsafe {
+                        let _ = KillTimer(Some(self.hwnd), T_BACKUP);
+                    }
+                    // the backup watcher already handled this press
+                    if self.last_backup.elapsed() < Duration::from_millis(600) {
+                        return Some(LRESULT(0));
+                    }
+                }
+                self.launch_key(msg == WM_TOGGLE, tasks);
+            }
+            WM_BACKUP_KEY => {
+                // the real shortcut normally follows within a few milliseconds; wait for it
+                if self.capturing.is_none() && self.last_hotkey.elapsed() > Duration::from_millis(400) {
+                    unsafe {
+                        SetTimer(Some(self.hwnd), T_BACKUP, 150, None);
+                    }
                 }
             }
+            WM_FOCUS_CHECK => self.focus_check(tasks),
             WM_SHOWUP => self.show(tasks),
             WM_SETTINGS => {
                 self.show(tasks);
@@ -1569,6 +1597,16 @@ impl Win {
                     let front = unsafe { GetForegroundWindow() };
                     if front != self.hwnd && !front.is_invalid() {
                         self.engine.previous.store(front.0 as u64, Ordering::SeqCst);
+                    }
+                }
+                T_BACKUP => {
+                    unsafe {
+                        let _ = KillTimer(Some(self.hwnd), T_BACKUP);
+                    }
+                    if self.last_hotkey.elapsed() > Duration::from_millis(400) {
+                        util::log("launch shortcut arrived through the backup watcher");
+                        self.last_backup = Instant::now();
+                        self.launch_key(false, tasks);
                     }
                 }
                 T_UPKEEP => self.upkeep(),
@@ -1741,6 +1779,9 @@ fn perform(hwnd: HWND, task: Task) {
                     wm::focus(hwnd.0 as isize);
                 }
                 let _ = SetFocus(Some(hwnd));
+                if GetForegroundWindow() != hwnd {
+                    let _ = PostMessageW(Some(hwnd), WM_FOCUS_CHECK, WPARAM(0), LPARAM(0));
+                }
             }
             Task::Conceal => {
                 let _ = ShowWindow(hwnd, SW_HIDE);
@@ -1982,6 +2023,9 @@ pub fn run(background_start: bool) {
             custom: Vec::new(),
             capturing: None,
             combo: None,
+            last_hotkey: Instant::now() - Duration::from_secs(5),
+            last_backup: Instant::now() - Duration::from_secs(5),
+            focus_tries: 0,
             side: Side {
                 hwnd: side_hwnd,
                 surface: None,
@@ -2356,5 +2400,40 @@ unsafe extern "system" fn side_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
     match handled {
         Some(r) => r,
         None => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+impl Win {
+    /// The launch shortcut: open, bring forward, or close.
+    fn launch_key(&mut self, toggle: bool, tasks: &mut Vec<Task>) {
+        // a pinned window left in the background is brought forward, not closed
+        let front = unsafe { GetForegroundWindow() } == self.hwnd;
+        if self.visible && self.closing_at.is_none() && (front || toggle) {
+            self.hide();
+        } else {
+            self.show(tasks);
+        }
+    }
+
+    /// Shown, but Windows kept the keyboard with the app in front: try harder, then say so.
+    fn focus_check(&mut self, tasks: &mut Vec<Task>) {
+        if !self.visible || self.closing_at.is_some() || unsafe { GetForegroundWindow() } == self.hwnd {
+            return;
+        }
+        self.focus_tries += 1;
+        if self.focus_tries <= 2 {
+            unsafe {
+                // an unassigned key counts as fresh input, which lifts the foreground lock
+                // without reaching the app in front
+                wm::tap_keys(&[VIRTUAL_KEY(0xE8)]);
+                #[allow(deprecated)]
+                SwitchToThisWindow(self.hwnd, true);
+            }
+            tasks.push(Task::Reveal);
+        } else if self.focus_tries == 3 {
+            util::log("the app in front kept the keyboard");
+            self.view.flash("Click here to type: the app in front is keeping the keyboard");
+            self.invalidate();
+        }
     }
 }

@@ -113,6 +113,7 @@ fn reg_set_number(name: &str, value: u32) {
 pub fn install() -> Result<(), String> {
     let source = std::env::current_exe().map_err(|e| e.to_string())?;
     let target = exe();
+    let first_install = !target.exists();
     fs::create_dir_all(dir()).map_err(|e| format!("Couldn't create the folder: {e}"))?;
     if !same_file(&source, &target) {
         fs::copy(&source, &target).map_err(|e| format!("Couldn't copy the program. Quit any running copy first. ({e})"))?;
@@ -132,8 +133,9 @@ pub fn install() -> Result<(), String> {
         reg_set_number("NoRepair", 1);
         reg_set_number("EstimatedSize", fs::metadata(&target).map(|m| (m.len() / 1024) as u32).unwrap_or(1500));
     }
-    // a start-up entry pointing at the old location would run the wrong copy
-    if actions::startup_enabled() {
+    // a launcher only helps if it is running: start with Windows unless turned off later.
+    // On an update, keep the choice, and point an existing entry at this copy.
+    if first_install || actions::startup_enabled() {
         actions::set_startup_to(&target, true);
     }
     Ok(())

@@ -201,8 +201,74 @@ pub fn date(text: &str) -> Option<Answer> {
 
 // ---------------------------------------------------------------- system facts
 
+/// Turns a question into the short form the answers understand:
+/// "what's 15% of 80?" → "15% of 80", "how much battery do I have" → "battery".
+pub fn question(text: &str) -> Option<String> {
+    let mut t = text.trim().trim_end_matches(['?', '.', '!']).trim().to_ascii_lowercase();
+    let before = t.clone();
+    for p in [
+        "what's ",
+        "whats ",
+        "what is ",
+        "what are ",
+        "how much is ",
+        "how many is ",
+        "calculate ",
+        "compute ",
+        "convert ",
+        "tell me ",
+        "show me ",
+        "check ",
+        "how much ",
+        "how many ",
+        "what ",
+        "how ",
+    ] {
+        if let Some(r) = t.strip_prefix(p) {
+            t = r.trim().to_string();
+            break;
+        }
+    }
+    let has = |w: &str| t.split_whitespace().any(|x| x == w) || t.contains(w);
+    let fact = if has("battery") || has("charge") {
+        Some("battery")
+    } else if has("disk") || has("storage") || has("free space") {
+        Some("disk space")
+    } else if has("ram") || has("memory") {
+        Some("memory")
+    } else if has("uptime") || t.contains("since restart") || t.contains("been on") {
+        Some("uptime")
+    } else if t == "time" || t == "the time" || t == "time is it" || t == "time now" || t == "current time" || t == "is the time" {
+        Some("time")
+    } else if matches!(
+        t.as_str(),
+        "date" | "the date" | "today" | "today's date" | "todays date" | "day is it" | "day is today" | "is the date"
+    ) || before == "what day is it"
+    {
+        Some("date")
+    } else {
+        None
+    };
+    if let Some(f) = fact {
+        return Some(f.to_string());
+    }
+    (t != before).then_some(t.trim_start_matches("the ").to_string())
+}
+
 pub fn system(text: &str) -> Vec<Answer> {
     match text.trim().to_ascii_lowercase().as_str() {
+        "time" | "current time" | "time now" => {
+            let t = unsafe { GetLocalTime() };
+            let (h, m) = (t.wHour, t.wMinute);
+            let twelve = if h % 12 == 0 { 12 } else { h % 12 };
+            vec![answer(format!("{h:02}:{m:02}"), format!("{twelve}:{m:02} {}", if h < 12 { "am" } else { "pm" }))]
+        }
+        "date" | "today" | "today's date" | "todays date" => {
+            let (y, m, d) = today();
+            let month = MONTHS[m as usize - 1];
+            let month = format!("{}{}", month[..1].to_uppercase(), &month[1..]);
+            vec![answer(format!("{} {d} {month} {y}", weekday(civil_days(y, m, d))), format!("{y}-{m:02}-{d:02}"))]
+        }
         "battery" | "battery level" | "power" => {
             let mut s = SYSTEM_POWER_STATUS::default();
             if unsafe { GetSystemPowerStatus(&mut s) }.is_err() || s.BatteryLifePercent > 100 {

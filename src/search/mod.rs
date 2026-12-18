@@ -795,6 +795,18 @@ fn answer_item(a: calc::Answer, icon: &str) -> Item {
 
 /// Calculations, conversions and facts that can be answered without searching.
 fn answers(text: &str) -> Vec<Item> {
+    let direct = direct_answers(text);
+    if !direct.is_empty() {
+        return direct;
+    }
+    // the same, asked as a question
+    match extras::question(text) {
+        Some(short) if short != text.trim().to_ascii_lowercase() => direct_answers(&short),
+        _ => Vec::new(),
+    }
+}
+
+fn direct_answers(text: &str) -> Vec<Item> {
     if let Some(rgb) = extras::parse_colour(text) {
         return extras::colour_formats(rgb)
             .into_iter()
@@ -847,7 +859,7 @@ fn home(engine: &Arc<Engine>, scope: Scope, generation: u64) -> Vec<Item> {
                 out.push(pref_item(
                     "Get started",
                     "Install Chronos on this PC",
-                    "Adds it to the Start menu. No administrator rights needed",
+                    "Adds it to the Start menu and starts it with Windows. No administrator rights needed",
                     "E896",
                     Pref::Install,
                 ));

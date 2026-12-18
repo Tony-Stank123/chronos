@@ -2,6 +2,21 @@
 
 All notable changes to Chronos are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- The launch shortcut now works while games and other full-screen apps that block shortcuts are in front: a lightweight backup notices the keys when Windows doesn't deliver them.
+- When Windows won't hand Chronos the keyboard, it tries again and then says so, instead of sitting unfocused.
+- Installing turns on **Start with Windows**, so the shortcut still works after a restart (updates keep your choice).
+- A loosely worded command could open an unrelated file whose name shared a few letters (for example `make the screen brighter`). Files are now chosen only when their name contains the words typed.
+- "Get Help" was hidden from the app list.
+
+### Added
+- `undo` puts windows back where they were before the last command that moved them.
+- Many more everyday phrasings: `i want to use paint`, `show me file explorer`, `discord left spotify right`, `make notepad take the left half`, `tile my windows`, `turn on dark mode`, `turn off the sound`, `turn it down`, `go back a song`, `look up the weather on google`, `wifi settings`, `go to github.com`, `copy my ip address`.
+- A time after any command: `shutdown in 10 minutes` (still asks for confirmation).
+- Questions get answers: `what's 15% of 80`, `how much is 25 * 4`, `what time is it`, `what is the date`, `how much battery do I have`, `how much disk space is left`.
+
 ## [1.2.0] - 2026-12-06
 
 ### Added
@@ -40,6 +55,7 @@ First public release.
 - Calculator, unit conversion, timers, reminders, notes, clipboard history, system controls.
 - Your own commands and saved window layouts.
 
+[Unreleased]: https://github.com/Tony-Stank123/chronos/compare/v1.2.0...HEAD
 [1.2.0]: https://github.com/Tony-Stank123/chronos/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Tony-Stank123/chronos/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Tony-Stank123/chronos/commits/v1.1.0

@@ -429,7 +429,9 @@ pub fn workspace_names() -> Vec<String> {
         .map(|d| {
             d.filter_map(|e| {
                 let p = e.ok()?.path();
-                Some(p.file_stem()?.to_string_lossy().into_owned())
+                let name = p.file_stem()?.to_string_lossy().into_owned();
+                // the automatic snapshot for "undo" is not one of your layouts
+                (!name.starts_with('_')).then_some(name)
             })
             .collect()
         })
